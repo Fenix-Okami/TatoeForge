@@ -528,8 +528,10 @@ class PostgresLoader:
         from tatoeforge.utils.tokenize_worker import tokenize_rows
 
         records: List[Dict[str, Any]] = []
-        for i in range(0, len(rows), 20000):
+        total = len(rows)
+        for i in range(0, total, 20000):
             records.extend(tokenize_rows(rows[i:i + 20000]))
+            logger.info("  tokenized %d/%d sentences", min(i + 20000, total), total)
             if len(records) >= batch_size:
                 self.load_dataframe(pd.DataFrame(records, columns=TOKEN_COLUMNS), "sentence_tokens")
                 records = []
@@ -546,9 +548,14 @@ class PostgresLoader:
         logger.info("Tokenizing %d sentences across %d processes", n, nproc)
         ctx = mp.get_context("spawn")
         records: List[Dict[str, Any]] = []
+        ntasks = len(tasks)
+        done = 0
         with ctx.Pool(nproc, initializer=worker_init) as pool:
             for recs in pool.imap_unordered(tokenize_rows, tasks):
+                done += 1
                 records.extend(recs)
+                if done % 20 == 0 or done == ntasks:
+                    logger.info("  tokenized %d/%d chunks (%d processes)", done, ntasks, nproc)
                 if len(records) >= batch_size:
                     self.load_dataframe(
                         pd.DataFrame(records, columns=TOKEN_COLUMNS), "sentence_tokens"
