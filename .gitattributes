@@ -1,0 +1,9 @@
+# Normalize line endings: store everything as LF in the repo.
+# Prevents the whole tree from showing as modified on Windows checkouts.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.mp3 binary
+*.parquet binary
+*.db binary

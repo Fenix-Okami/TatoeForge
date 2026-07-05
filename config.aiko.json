@@ -1,0 +1,20 @@
+{
+  "languages": [
+    "eng",
+    "cmn",
+    "jpn",
+    "spa",
+    "vie"
+  ],
+  "data_dir": "data",
+  "output_dir": "output",
+  "num_processes": 16,
+  "extract_links": true,
+  "extract_tags": true,
+  "extract_audio": true,
+  "download_audio": false,
+  "extract_user_languages": true,
+  "database": {
+    "type": "postgres"
+  }
+}

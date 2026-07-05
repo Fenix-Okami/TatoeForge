@@ -198,6 +198,11 @@ class ParquetTransformer:
             
             return pd.concat(dfs, ignore_index=True)
     
+    def dataset_exists(self, dataset_name: str) -> bool:
+        """Return True if a dataset already has Parquet output on disk."""
+        dataset_path = self.output_dir / dataset_name
+        return dataset_path.exists() and any(dataset_path.glob("*.parquet"))
+
     def get_languages(self, dataset_name: str = "sentences") -> List[str]:
         """Get list of available languages in the dataset.
         

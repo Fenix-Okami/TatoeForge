@@ -85,6 +85,16 @@ class Config:
         return self.get('database.type', 'sqlite')
     
     @property
+    def database_url(self) -> Optional[str]:
+        """Explicit database URL from config (``database.url``), if any."""
+        return self.get('database.url')
+
+    @property
+    def env_file(self) -> str:
+        """Path to the .env file to read POSTGRES_URL from."""
+        return self.get('env_file', '.env')
+
+    @property
     def database_config(self) -> Dict[str, Any]:
         """Get database connection configuration."""
         return self.get('database', {})
@@ -94,6 +104,11 @@ class Config:
         """Whether to filter by quality sentences."""
         return self.get('quality_filter.enabled', False)
     
+    @property
+    def force(self) -> bool:
+        """Whether to re-run steps even if their outputs already exist."""
+        return self.get('force', False)
+
     @property
     def num_processes(self) -> int:
         """Number of processes for multiprocessing."""

@@ -25,6 +25,21 @@ class TestTokenizer(unittest.TestCase):
         tokens = normalize_query_tokens(["Hello, WORLD", "hello"])
         self.assertEqual(tokens, ["hello", "world"])
 
+    def test_char_spans_reconstruct_surface_form(self):
+        text = "The cat sat."
+        norm = "The cat sat."  # already NFKC
+        tokens = tokenize_text(text)
+        self.assertEqual([(t.char_start, t.char_end) for t in tokens],
+                         [(0, 3), (4, 7), (8, 11)])
+        # Each span slices back to the original surface token (basis for cloze).
+        for t in tokens:
+            self.assertEqual(norm[t.char_start:t.char_end], t.token)
+
+    def test_char_spans_track_positions(self):
+        tokens = tokenize_text("a bb ccc")
+        self.assertEqual([t.position for t in tokens], [0, 1, 2])
+        self.assertEqual([t.char_start for t in tokens], [0, 2, 5])
+
 
 if __name__ == "__main__":
     unittest.main()

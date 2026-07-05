@@ -232,9 +232,18 @@ CREATE TABLE sentences (
     text TEXT NOT NULL,
     username VARCHAR(100),
     date_added TIMESTAMP,
-    date_modified TIMESTAMP
+    date_modified TIMESTAMP,
+    -- Denormalized ranking columns, populated by refresh_derived_columns()
+    char_length INTEGER NOT NULL DEFAULT 0,
+    token_count INTEGER NOT NULL DEFAULT 0,
+    translation_count INTEGER NOT NULL DEFAULT 0,
+    audio_count INTEGER NOT NULL DEFAULT 0,
+    author_skill_level INTEGER,          -- from user_languages, 0-5 (5 = native)
+    quality_score REAL NOT NULL DEFAULT 0 -- additive ranking heuristic
 );
 CREATE INDEX idx_sentences_language ON sentences(language);
+CREATE INDEX idx_sentences_lang_quality ON sentences(language, quality_score DESC, sentence_id);
+CREATE INDEX idx_sentences_lang_tokens  ON sentences(language, token_count);
 ```
 
 ### Links Table
@@ -260,6 +269,51 @@ CREATE TABLE tags (
 );
 CREATE INDEX idx_tags_sentence_id ON tags(sentence_id);
 ```
+
+### User Languages Table (contributor reputation)
+```sql
+CREATE TABLE user_languages (
+    username VARCHAR(100) NOT NULL,
+    language VARCHAR(10) NOT NULL,
+    skill_level INTEGER,     -- 0-5, 5 = native speaker
+    details TEXT
+);
+CREATE INDEX idx_user_languages_user       ON user_languages(username, language);
+CREATE INDEX idx_user_languages_lang_skill ON user_languages(language, skill_level);
+```
+
+## Retrieval & Quality Design
+
+Word-level vocabulary lookup requires splitting sentences into words. Space-
+delimited languages use a Unicode regex split; Chinese (`cmn`), Japanese (`jpn`),
+and Vietnamese (`vie`) are routed to optional per-language segmenters — HanLP or
+jieba for Chinese, SudachiPy (SplitMode A) or Janome for Japanese, underthesea for
+Vietnamese — via `tatoeforge/utils/segmenters.py`. Engines are imported lazily and
+degrade to whitespace if missing. All segmenters emit `(surface, char_start,
+char_end)` offsets into the original text, which are stored on `sentence_tokens`
+for exact cloze blanking. The same segmenter is applied to query words so lookups
+match stored tokens.
+
+The primary query — "quality example sentences for a word/vocab list" — is served
+in two index-driven stages:
+
+1. **Candidate resolution** on `sentence_tokens` via
+   `(language, normalized_token, sentence_id)` (or `(normalized_token, sentence_id)`
+   when no language is given). Both are *covering* indexes, so candidate sentence
+   ids are found without touching the sentences table.
+2. **Filter & rank** the candidates by joining `sentences` on its primary key and
+   ordering by the precomputed `quality_score`. Optional filters (audio,
+   translation-in-language, length band, min quality) are answered from
+   denormalized columns / the `links(sentence_id, translation_language)` index.
+
+`quality_score` is an additive, transparent heuristic computed in SQL by
+`refresh_derived_columns()` after all datasets load: length band + audio +
+translation + attribution + terminal punctuation + **author reputation**. Author
+reputation joins each sentence's `username` to `user_languages` skill levels for
+the sentence language, so native/advanced contributors rank highest. Token
+`char_start`/`char_end` offsets are stored so cloze generation can blank the exact
+surface span. Because scoring is denormalized and indexed, ranking is free at
+query time (measured ~1-3 ms per lookup on a 40k-sentence / 340k-token corpus).
 
 ## Parquet Format
 

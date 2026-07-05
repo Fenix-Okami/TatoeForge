@@ -29,133 +29,167 @@ def _get_tatoeba():
     return tatoeba
 
 
+def _clean_username(value):
+    """Normalize Tatoeba's null username markers to None."""
+    if value in (None, "", "\\N"):
+        return None
+    return value
+
+
 class TatoebaExtractor:
-    """Extract data from Tatoeba using tatoebatools library."""
+    """Extract data from Tatoeba using tatoebatools library.
+
+    tatoebatools exposes one iterator per weekly-export table, and each iterator
+    is scoped to a language (links to a language pair). We therefore iterate over
+    the requested languages explicitly rather than over a single global table.
+    """
 
     def __init__(self, data_dir: str = "data"):
         """Initialize Tatoeba extractor.
-        
+
         Args:
             data_dir: Directory to store downloaded data
         """
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        
+
+    def _resolve_languages(self, languages: Optional[List[str]]) -> List[str]:
+        if languages:
+            return list(languages)
+        return list(_get_tatoeba().all_languages)
+
     def extract_sentences(self, languages: Optional[List[str]] = None) -> pd.DataFrame:
-        """Extract sentences from Tatoeba.
-        
+        """Extract sentences (with contributor + dates) from Tatoeba.
+
+        Uses the ``sentences_detailed`` export so that ``username`` and dates are
+        available for quality scoring and author-reputation ranking.
+
         Args:
-            languages: List of language codes to extract (e.g., ['eng', 'fra', 'deu'])
-                      If None, extracts all languages
-            
+            languages: Language codes to extract (e.g. ['eng', 'cmn']). If None,
+                all languages supported by Tatoeba are used.
+
         Returns:
-            DataFrame with columns: sentence_id, language, text
+            DataFrame: sentence_id, language, text, username, date_added, date_modified
         """
-        logger.info(f"Extracting sentences for languages: {languages or 'all'}")
-        
-        sentences = []
         tatoeba = _get_tatoeba()
-        for sentence in tatoeba.sentences():
-            # Filter by language if specified
-            if languages and sentence.lang not in languages:
-                continue
-                
-            sentences.append({
-                'sentence_id': sentence.sentence_id,
-                'language': sentence.lang,
-                'text': sentence.text
-            })
-            
-            # Log progress periodically
-            if len(sentences) % 100000 == 0:
-                logger.info(f"Extracted {len(sentences)} sentences...")
-        
+        target_languages = self._resolve_languages(languages)
+        logger.info(f"Extracting sentences for languages: {target_languages}")
+
+        sentences: List[dict] = []
+        for lang in target_languages:
+            try:
+                for s in tatoeba.sentences_detailed(lang):
+                    sentences.append(
+                        {
+                            "sentence_id": s.sentence_id,
+                            "language": s.lang,
+                            "text": s.text,
+                            "username": _clean_username(getattr(s, "username", None)),
+                            "date_added": getattr(s, "date_added", None),
+                            "date_modified": getattr(s, "date_last_modified", None),
+                        }
+                    )
+                    if len(sentences) % 100000 == 0:
+                        logger.info(f"Extracted {len(sentences)} sentences...")
+            except Exception as e:
+                logger.warning(f"Could not extract sentences for '{lang}': {e}")
+
         logger.info(f"Extraction complete. Total sentences: {len(sentences)}")
-        return pd.DataFrame(sentences)
-    
-    def extract_links(self) -> pd.DataFrame:
-        """Extract sentence links (translations) from Tatoeba.
-        
+        return pd.DataFrame(
+            sentences,
+            columns=["sentence_id", "language", "text", "username", "date_added", "date_modified"],
+        )
+
+    def extract_detailed_sentences(self, languages: Optional[List[str]] = None) -> pd.DataFrame:
+        """Alias for :meth:`extract_sentences` (sentences are always detailed now)."""
+        return self.extract_sentences(languages)
+
+    def extract_links(self, languages: Optional[List[str]] = None) -> pd.DataFrame:
+        """Extract translation links among the requested languages.
+
+        ``tatoeba.links`` is scoped to a (source, target) language pair, so we
+        iterate over ordered pairs of the requested languages. Loading later
+        filters links to sentences actually present in the database.
+
         Returns:
             DataFrame with columns: sentence_id, translation_id
         """
-        logger.info("Extracting sentence links...")
-        
-        links = []
         tatoeba = _get_tatoeba()
-        for link in tatoeba.links():
-            links.append({
-                'sentence_id': link.sentence_id,
-                'translation_id': link.translation_id
-            })
-            
-            if len(links) % 100000 == 0:
-                logger.info(f"Extracted {len(links)} links...")
-        
+        if languages:
+            langs = list(languages)
+            pairs = [(src, tgt) for src in langs for tgt in langs if src != tgt]
+        else:
+            pairs = [(src, "*") for src in tatoeba.all_languages]
+        logger.info(f"Extracting links for {len(pairs)} language pair(s)")
+
+        links: List[dict] = []
+        for src, tgt in pairs:
+            try:
+                for link in tatoeba.links(src, tgt):
+                    links.append(
+                        {"sentence_id": link.sentence_id, "translation_id": link.translation_id}
+                    )
+            except Exception as e:
+                logger.warning(f"Could not extract links {src}->{tgt}: {e}")
+
         logger.info(f"Link extraction complete. Total links: {len(links)}")
-        return pd.DataFrame(links)
-    
-    def extract_tags(self) -> pd.DataFrame:
-        """Extract sentence tags from Tatoeba.
-        
+        return pd.DataFrame(links, columns=["sentence_id", "translation_id"])
+
+    def extract_tags(self, languages: Optional[List[str]] = None) -> pd.DataFrame:
+        """Extract sentence tags for the requested languages.
+
         Returns:
             DataFrame with columns: sentence_id, tag_name
         """
-        logger.info("Extracting sentence tags...")
-        
-        tags = []
         tatoeba = _get_tatoeba()
-        for tag in tatoeba.tags():
-            tags.append({
-                'sentence_id': tag.sentence_id,
-                'tag_name': tag.tag_name
-            })
-            
-            if len(tags) % 10000 == 0:
-                logger.info(f"Extracted {len(tags)} tags...")
-        
+        target_languages = self._resolve_languages(languages)
+        logger.info(f"Extracting tags for languages: {target_languages}")
+
+        tags: List[dict] = []
+        for lang in target_languages:
+            try:
+                for tag in tatoeba.tags(lang):
+                    tags.append({"sentence_id": tag.sentence_id, "tag_name": tag.tag_name})
+            except Exception as e:
+                logger.warning(f"Could not extract tags for '{lang}': {e}")
+
         logger.info(f"Tag extraction complete. Total tags: {len(tags)}")
-        return pd.DataFrame(tags)
-    
-    def extract_detailed_sentences(self, languages: Optional[List[str]] = None) -> pd.DataFrame:
-        """Extract detailed sentence information from Tatoeba.
-        
-        Args:
-            languages: List of language codes to extract
-            
+        return pd.DataFrame(tags, columns=["sentence_id", "tag_name"])
+
+    def extract_user_languages(self, languages: Optional[List[str]] = None) -> pd.DataFrame:
+        """Extract contributor language competence (skill levels) from Tatoeba.
+
+        Uses the Tatoeba ``user_languages`` export, which records each member's
+        self-reported skill level per language (0-5, where 5 denotes a native
+        speaker). This is the basis for the author-reputation component of the
+        sentence quality score.
+
         Returns:
-            DataFrame with detailed sentence information including metadata
+            DataFrame with columns: username, language, skill_level, details
         """
-        logger.info(f"Extracting detailed sentences for languages: {languages or 'all'}")
-        
-        sentences = []
-        try:
-            tatoeba = _get_tatoeba()
-            for sentence in tatoeba.sentences_detailed():
-                if languages and sentence.lang not in languages:
-                    continue
-                    
-                sentence_data = {
-                    'sentence_id': sentence.sentence_id,
-                    'language': sentence.lang,
-                    'text': sentence.text,
-                    'username': getattr(sentence, 'username', None),
-                    'date_added': getattr(sentence, 'date_added', None),
-                    'date_modified': getattr(sentence, 'date_modified', None),
-                }
-                
-                sentences.append(sentence_data)
-                
-                if len(sentences) % 100000 == 0:
-                    logger.info(f"Extracted {len(sentences)} detailed sentences...")
-                    
-        except Exception as e:
-            logger.warning(f"Detailed sentences extraction encountered an error: {e}")
-            logger.info("Falling back to basic sentence extraction")
-            return self.extract_sentences(languages)
-        
-        logger.info(f"Detailed extraction complete. Total sentences: {len(sentences)}")
-        return pd.DataFrame(sentences)
+        tatoeba = _get_tatoeba()
+        target_languages = self._resolve_languages(languages)
+        logger.info(f"Extracting user languages for: {target_languages}")
+
+        records: List[dict] = []
+        for lang in target_languages:
+            try:
+                for row in tatoeba.user_languages(lang):
+                    records.append(
+                        {
+                            "username": _clean_username(getattr(row, "username", None)),
+                            "language": getattr(row, "lang", lang),
+                            "skill_level": getattr(row, "skill_level", None),
+                            "details": getattr(row, "details", None),
+                        }
+                    )
+            except Exception as e:
+                logger.warning(f"Could not extract user languages for '{lang}': {e}")
+
+        logger.info(f"User language extraction complete. Total rows: {len(records)}")
+        return pd.DataFrame(
+            records, columns=["username", "language", "skill_level", "details"]
+        )
 
     def extract_audio_metadata(
         self,

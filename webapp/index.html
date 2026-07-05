@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TatoeForge · Sentence Browser</title>
+<style>
+  :root {
+    --bg: #f6f5f2;
+    --surface: #ffffff;
+    --ink: #1c1b22;
+    --muted: #6b6a76;
+    --line: #e7e5e0;
+    --accent: #6d5efc;
+    --accent-soft: #efedff;
+    --accent-ink: #4b3fd6;
+    --good: #16a34a;
+    --ok: #d97706;
+    --shadow: 0 1px 2px rgba(20,18,40,.04), 0 8px 24px rgba(20,18,40,.06);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, "Noto Sans", "Noto Sans CJK SC", "Noto Sans JP", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 500px at 15% -10%, #ecebff 0%, rgba(236,235,255,0) 60%),
+      radial-gradient(1000px 480px at 100% 0%, #fdeede 0%, rgba(253,238,222,0) 55%),
+      var(--bg);
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+
+  header.app { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .logo {
+    font-weight: 800; letter-spacing: -.02em; font-size: 26px;
+    background: linear-gradient(120deg, var(--accent), #b06ab3);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tag { color: var(--muted); font-size: 14px; }
+
+  .controls {
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; box-shadow: var(--shadow); margin: 18px 0 24px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  select, input[type="number"] {
+    font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; color: var(--ink); min-width: 150px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  input[type="range"] { min-width: 150px; accent-color: var(--accent); padding: 0; border: none; }
+  .qval { color: var(--accent-ink); font-weight: 600; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); user-select: none; cursor: pointer; margin-top: 18px; }
+  .spacer { flex: 1; }
+  button.primary {
+    margin-top: 16px; font: inherit; font-weight: 600; color: #fff; cursor: pointer;
+    background: linear-gradient(120deg, var(--accent), #8a5cf6);
+    border: none; padding: 11px 18px; border-radius: 11px; box-shadow: var(--shadow);
+    transition: transform .08s ease, filter .15s ease;
+  }
+  button.primary:hover { filter: brightness(1.05); }
+  button.primary:active { transform: translateY(1px); }
+
+  .meta-row { display:flex; justify-content: space-between; align-items:center; margin-bottom: 12px; }
+  .count { color: var(--muted); font-size: 13px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 18px 16px; box-shadow: var(--shadow); cursor: pointer; position: relative;
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+    display: flex; flex-direction: column; gap: 12px; min-height: 108px;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(20,18,40,.10); border-color: #dcd8ff; }
+  .card .text { font-size: 20px; line-height: 1.4; letter-spacing: -.01em; }
+  .card .en { color: var(--muted); font-size: 14px; line-height: 1.35; }
+  .card .foot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; }
+  .q { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display:inline-block; }
+  .has-audio { color: var(--muted); font-size: 13px; margin-left: auto; }
+
+  /* modal */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(24,20,45,.42); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: 20px; max-width: 620px; width: 100%;
+    max-height: 88vh; overflow: auto; box-shadow: 0 24px 60px rgba(20,18,40,.28);
+    padding: 26px; animation: pop .16s ease;
+  }
+  @keyframes pop { from { transform: translateY(8px) scale(.99); opacity: 0; } to { transform: none; opacity: 1; } }
+  .modal .head { display:flex; justify-content: space-between; align-items:flex-start; gap: 12px; }
+  .modal .sentence { font-size: 27px; line-height: 1.45; letter-spacing: -.01em; margin: 4px 0 2px; }
+  .gloss { color: var(--muted); font-size: 15px; font-style: italic; margin-bottom: 4px; }
+  .close { border: none; background: #f1f0f5; color: var(--muted); width: 34px; height: 34px; border-radius: 10px; font-size: 18px; cursor: pointer; flex: none; }
+  .close:hover { background: #e8e7ee; }
+  .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 20px 0 10px; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 8px; }
+  .token {
+    background: var(--accent-soft); color: var(--accent-ink); border: 1px solid #e3e0ff;
+    padding: 7px 12px; border-radius: 10px; font-size: 17px; line-height: 1.2;
+    display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .token small { font-size: 10px; color: #8a86b8; font-weight: 500; }
+  .audio-box { margin-top: 8px; background: #faf9ff; border: 1px solid #eceaff; border-radius: 14px; padding: 14px; }
+  .audio-box audio { width: 100%; margin-top: 4px; }
+  .attrib { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .attrib a { color: var(--accent-ink); text-decoration: none; }
+  .attrib a:hover { text-decoration: underline; }
+  .state { color: var(--muted); text-align: center; padding: 48px 0; }
+  .state.err { color: #c0392b; }
+  @media (max-width: 520px) { .card .text { font-size: 18px; } .modal .sentence { font-size: 23px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <span class="logo">TatoeForge</span>
+    <span class="tag">example sentences · pick a language, tap a card to see its words</span>
+  </header>
+
+  <div class="controls">
+    <div class="field">
+      <label for="lang">Language</label>
+      <select id="lang"></select>
+    </div>
+    <div class="field">
+      <label for="limit">Sentences</label>
+      <input id="limit" type="number" min="1" max="100" value="24" />
+    </div>
+    <div class="field">
+      <label for="minq">Min quality · <span class="qval" id="minqOut">any</span></label>
+      <input id="minq" type="range" min="0" max="7" step="0.5" value="0" />
+    </div>
+    <label class="toggle"><input type="checkbox" id="audioOnly" /> Audio only</label>
+    <div class="spacer"></div>
+    <button class="primary" id="shuffle">↻ Shuffle</button>
+  </div>
+
+  <div class="meta-row">
+    <div class="count" id="count"></div>
+    <div class="count">Q = quality score (0–7.5)</div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="state" id="state">Loading languages…</div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+
+<script>
+const LANG_NAMES = {
+  cmn:"Chinese (Mandarin)", jpn:"Japanese", spa:"Spanish", vie:"Vietnamese",
+  fra:"French", deu:"German", ita:"Italian", por:"Portuguese", rus:"Russian",
+  kor:"Korean", ara:"Arabic", nld:"Dutch", pol:"Polish", tur:"Turkish",
+  ell:"Greek", heb:"Hebrew", hin:"Hindi", tha:"Thai", ind:"Indonesian",
+  ukr:"Ukrainian", swe:"Swedish", fin:"Finnish", ces:"Czech", ron:"Romanian",
+  eng:"English"
+};
+const nameFor = c => LANG_NAMES[c] || c;
+const qColor = q => q >= 5 ? "var(--good)" : q >= 3 ? "var(--accent)" : "var(--ok)";
+
+const $ = id => document.getElementById(id);
+const grid = $("grid"), stateEl = $("state"), countEl = $("count");
+const langSel = $("lang"), limitEl = $("limit"), audioOnly = $("audioOnly");
+const minq = $("minq"), minqOut = $("minqOut");
+
+async function getJSON(url){
+  let r;
+  try { r = await fetch(url); }
+  catch(_) { const e = new Error("unreachable"); e.kind = "network"; throw e; }
+  let data = null;
+  try { data = await r.json(); } catch(_) { data = null; }
+  if (r.status === 404 || data === null) {
+    const e = new Error((data && data.error) || ("HTTP " + r.status)); e.kind = "route"; throw e;
+  }
+  if (!r.ok || data.error) {
+    const e = new Error(data.error || ("HTTP " + r.status)); e.kind = "server"; throw e;
+  }
+  return data;
+}
+
+const WRONG_SERVER = "Can\u2019t reach the TatoeForge API on this page. Start the server from the TatoeForge folder:  python -m webapp.serve --config config.aiko.json  \u2014 then open the http://127.0.0.1:8000 URL it prints. Don\u2019t open index.html directly or through another dev server.";
+function explain(e){
+  if (e.kind === "network" || e.kind === "route") return WRONG_SERVER;
+  if (/no such table|does not exist|relation .* does not exist/i.test(e.message))
+    return "Connected, but the database has no TatoeForge tables yet. Load data first:  tatoeforge run --config config.aiko.json";
+  return "Server error: " + e.message;
+}
+
+function setState(msg, isErr){
+  stateEl.textContent = msg || "";
+  stateEl.style.display = msg ? "block" : "none";
+  stateEl.className = "state" + (isErr ? " err" : "");
+}
+
+async function loadLanguages(){
+  try {
+    const { languages } = await getJSON("/api/languages");
+    const nonEnglish = languages.filter(l => l.language !== "eng");
+    if (!nonEnglish.length){ setState("No non-English sentences found in the database yet.", true); return; }
+    langSel.innerHTML = "";
+    for (const l of nonEnglish){
+      const opt = document.createElement("option");
+      opt.value = l.language;
+      opt.textContent = `${nameFor(l.language)} — ${Number(l.sentence_count).toLocaleString()}`;
+      langSel.appendChild(opt);
+    }
+    await loadSentences();
+  } catch(e){ setState(explain(e), true); }
+}
+
+async function loadSentences(){
+  const lang = langSel.value;
+  if (!lang) return;
+  setState("Loading sentences…");
+  grid.innerHTML = ""; countEl.textContent = "";
+  const params = new URLSearchParams({ lang, limit: limitEl.value || "24" });
+  if (audioOnly.checked) params.set("audio","1");
+  if (Number(minq.value) > 0) params.set("min_quality", minq.value);
+  try {
+    const { sentences } = await getJSON("/api/sentences?" + params);
+    setState(sentences.length ? "" : "No sentences match. Try turning off “Audio only” or picking another language.");
+    countEl.textContent = sentences.length ? `${sentences.length} random ${nameFor(lang)} sentence${sentences.length>1?"s":""}` : "";
+    for (const s of sentences) grid.appendChild(card(s));
+  } catch(e){ setState(explain(e), true); }
+}
+
+function card(s){
+  const el = document.createElement("div");
+  el.className = "card";
+  const text = document.createElement("div");
+  text.className = "text"; text.textContent = s.text; text.setAttribute("lang", s.language);
+  el.appendChild(text);
+  if (s.translation_en){
+    const en = document.createElement("div");
+    en.className = "en"; en.textContent = s.translation_en;
+    el.appendChild(en);
+  }
+  const foot = document.createElement("div");
+  foot.className = "foot";
+  const q = document.createElement("span");
+  q.className = "pill q";
+  const dot = document.createElement("span"); dot.className = "dot"; dot.style.background = qColor(s.quality_score);
+  q.appendChild(dot); q.appendChild(document.createTextNode("Q " + Number(s.quality_score).toFixed(1)));
+  foot.appendChild(q);
+  if (s.has_audio){ const a = document.createElement("span"); a.className = "has-audio"; a.textContent = "🔊 audio"; foot.appendChild(a); }
+  el.appendChild(foot);
+  el.addEventListener("click", () => openDetail(s));
+  return el;
+}
+
+async function openDetail(s){
+  const modal = $("modal"), overlay = $("overlay");
+  modal.innerHTML = `<div class="head"><div><div class="sentence" lang="${s.language}"></div><div class="gloss"></div></div><button class="close" aria-label="Close">✕</button></div><div class="section-label">Words</div><div class="tokens">Loading…</div>`;
+  modal.querySelector(".sentence").textContent = s.text;
+  modal.querySelector(".close").addEventListener("click", closeDetail);
+  overlay.classList.add("open");
+  try {
+    const d = await getJSON("/api/sentence/" + s.sentence_id);
+    modal.querySelector(".gloss").textContent = d.translation_en ? "“" + d.translation_en + "”" : "";
+    const tk = modal.querySelector(".tokens");
+    tk.innerHTML = "";
+    if (!d.tokens.length){ tk.innerHTML = '<span style="color:var(--muted)">No tokens stored.</span>'; }
+    for (const t of d.tokens){
+      const chip = document.createElement("span");
+      chip.className = "token";
+      const w = document.createElement("span"); w.textContent = t.token;
+      const n = document.createElement("small"); n.textContent = t.normalized_token;
+      chip.title = `position ${t.position} · chars ${t.char_start}–${t.char_end}`;
+      chip.appendChild(w);
+      if (t.normalized_token && t.normalized_token !== t.token) chip.appendChild(n);
+      tk.appendChild(chip);
+    }
+    if (d.audio && d.audio.length){
+      const a = d.audio[0];
+      const box = document.createElement("div");
+      box.className = "audio-box";
+      box.innerHTML = `<div class="section-label" style="margin:0 0 2px">Audio</div>`;
+      const audio = document.createElement("audio");
+      audio.controls = true; audio.preload = "none";      // load & play only on request
+      audio.src = a.download_url || "";
+      box.appendChild(audio);
+      const who = a.username ? `Recorded by ${a.username}` : "Recording";
+      const lic = a.license ? ` · ${a.license}` : "";
+      const link = a.attribution_url ? ` · <a href="${a.attribution_url}" target="_blank" rel="noopener">source</a>` : "";
+      const at = document.createElement("div"); at.className = "attrib"; at.innerHTML = who + lic + link;
+      box.appendChild(at);
+      modal.appendChild(box);
+    }
+  } catch(e){
+    modal.querySelector(".tokens").innerHTML = '<span style="color:#c0392b">Failed to load details: ' + e.message + '</span>';
+  }
+}
+
+function closeDetail(){ $("overlay").classList.remove("open"); $("modal").innerHTML = ""; }
+
+$("overlay").addEventListener("click", e => { if (e.target === $("overlay")) closeDetail(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+$("shuffle").addEventListener("click", loadSentences);
+langSel.addEventListener("change", loadSentences);
+audioOnly.addEventListener("change", loadSentences);
+limitEl.addEventListener("change", loadSentences);
+minq.addEventListener("input", () => { minqOut.textContent = Number(minq.value) > 0 ? "≥ " + Number(minq.value).toFixed(1) : "any"; });
+minq.addEventListener("change", loadSentences);
+
+loadLanguages();
+</script>
+</body>
+</html>

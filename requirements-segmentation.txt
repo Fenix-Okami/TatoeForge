@@ -1,0 +1,15 @@
+# Optional word-segmentation engines for languages without word spaces.
+# Install with:  pip install -r requirements-segmentation.txt
+# or via extras: pip install -e ".[segmentation]"
+
+# Chinese (cmn): HanLP (neural, primary) with jieba fallback
+hanlp>=2.1
+jieba>=0.42.1
+
+# Japanese (jpn): SudachiPy (primary) with Janome fallback
+sudachipy>=0.6
+sudachidict-core>=20230110
+janome>=0.5
+
+# Vietnamese (vie): underthesea word segmentation
+underthesea>=6.7

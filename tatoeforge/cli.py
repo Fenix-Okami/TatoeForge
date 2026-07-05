@@ -54,8 +54,8 @@ Examples:
     
     parser.add_argument(
         'command',
-        choices=['run', 'extract', 'load'],
-        help='Command to execute (run = full ETL, extract = extract only, load = load only)'
+        choices=['run', 'extract', 'load', 'retokenize', 'refresh'],
+        help='Command (run/extract/load; retokenize = rebuild tokens; refresh = recompute quality/counts)'
     )
     
     parser.add_argument(
@@ -92,6 +92,18 @@ Examples:
         '--database-path',
         type=str,
         help='Path to SQLite database file (for SQLite)'
+    )
+
+    parser.add_argument(
+        '--database-url',
+        type=str,
+        help='PostgreSQL URL (overrides POSTGRES_URL / .env). Implies --database-type postgres'
+    )
+
+    parser.add_argument(
+        '--env-file',
+        type=str,
+        help='Path to .env file providing POSTGRES_URL (default: .env)'
     )
     
     parser.add_argument(
@@ -152,6 +164,12 @@ Examples:
     )
     
     parser.add_argument(
+        '--force',
+        action='store_true',
+        help='Re-run all steps even if their Parquet outputs already exist'
+    )
+
+    parser.add_argument(
         '--verbose',
         action='store_true',
         help='Enable verbose logging'
@@ -190,9 +208,19 @@ Examples:
         
         if args.database_path:
             config.set('database.path', args.database_path)
+
+        if args.env_file:
+            config.set('env_file', args.env_file)
+
+        if args.database_url:
+            config.set('database.type', 'postgres')
+            config.set('database.url', args.database_url)
         
         if args.num_processes:
             config.set('num_processes', args.num_processes)
+
+        if args.force:
+            config.set('force', True)
         
         if args.quality_filter:
             config.set('quality_filter.enabled', True)
@@ -233,6 +261,14 @@ Examples:
         elif args.command == 'load':
             logger.info("Running load only")
             pipeline.load(languages=languages)
+
+        elif args.command == 'retokenize':
+            logger.info("Rebuilding word tokens with the current segmenters")
+            pipeline.loader.rebuild_tokens()
+
+        elif args.command == 'refresh':
+            logger.info("Recomputing derived columns (quality score, counts)")
+            pipeline.loader.refresh_derived_columns()
         
         logger.info("Command completed successfully")
         sys.exit(0)

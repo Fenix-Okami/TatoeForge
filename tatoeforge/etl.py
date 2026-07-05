@@ -53,6 +53,17 @@ class ETLPipeline:
         db_config = self.config.database_config
         
         if db_type == 'postgres' or db_type == 'postgresql':
+            from tatoeforge.utils.env import resolve_database_url
+
+            db_url = resolve_database_url(
+                explicit=self.config.database_url,
+                env_file=self.config.env_file,
+            )
+            if db_url:
+                logger.info("Initializing PostgreSQL loader from database URL")
+                return PostgresLoader.from_url(
+                    db_url, num_processes=self.config.num_processes
+                )
             logger.info("Initializing PostgreSQL loader")
             return PostgresLoader(
                 host=db_config.get('host', 'localhost'),
@@ -79,61 +90,84 @@ class ETLPipeline:
         if languages is None:
             languages = self.config.languages
             
-        logger.info(f"Starting extraction for languages: {languages or 'all'}")
-        
-        # Extract sentences
-        sentences_df = self.extractor.extract_sentences(languages)
-        
-        # Apply quality filter if enabled
-        if self.quality_filter:
-            logger.info("Applying quality filter to sentences")
-            sentences_df = self.quality_filter.filter_dataframe(sentences_df)
-        
-        # Save to Parquet
-        logger.info("Saving sentences to Parquet format")
-        self.transformer.save_by_language(sentences_df, dataset_name="sentences")
+        force = self.config.force
+        logger.info(
+            f"Starting extraction for languages: {languages or 'all'}"
+            + (" (force re-extract)" if force else "")
+        )
 
-        sentence_ids = set(sentences_df['sentence_id'].astype(int).tolist())
+        # Extract sentences (skip if already saved and not forcing)
+        sentences_df = None
+        if force or not self.transformer.dataset_exists("sentences"):
+            sentences_df = self.extractor.extract_sentences(languages)
+            if self.quality_filter:
+                logger.info("Applying quality filter to sentences")
+                sentences_df = self.quality_filter.filter_dataframe(sentences_df)
+            logger.info("Saving sentences to Parquet format")
+            self.transformer.save_by_language(sentences_df, dataset_name="sentences")
+        else:
+            logger.info("Skipping sentences extraction (already present; use --force to redo)")
         
         # Extract and save links if requested
         if self.config.get('extract_links', False):
-            logger.info("Extracting translation links")
-            links_df = self.extractor.extract_links()
-            
-            # Filter links to only include quality sentences if filter enabled
-            if self.quality_filter:
-                logger.info("Filtering links to quality sentences")
-                links_df = links_df[
-                    links_df['sentence_id'].isin(self.quality_filter.quality_sentence_ids) &
-                    links_df['translation_id'].isin(self.quality_filter.quality_sentence_ids)
-                ]
-            
-            self.transformer.save_by_language(links_df, dataset_name="links")
+            if force or not self.transformer.dataset_exists("links"):
+                logger.info("Extracting translation links")
+                links_df = self.extractor.extract_links(languages)
+                if self.quality_filter:
+                    logger.info("Filtering links to quality sentences")
+                    links_df = links_df[
+                        links_df['sentence_id'].isin(self.quality_filter.quality_sentence_ids) &
+                        links_df['translation_id'].isin(self.quality_filter.quality_sentence_ids)
+                    ]
+                self.transformer.save_by_language(links_df, dataset_name="links")
+            else:
+                logger.info("Skipping links extraction (already present)")
         
         # Extract and save tags if requested
         if self.config.get('extract_tags', False):
-            logger.info("Extracting sentence tags")
-            tags_df = self.extractor.extract_tags()
-            
-            # Filter tags to only quality sentences if filter enabled
-            if self.quality_filter:
-                logger.info("Filtering tags to quality sentences")
-                tags_df = tags_df[
-                    tags_df['sentence_id'].isin(self.quality_filter.quality_sentence_ids)
-                ]
-            
-            self.transformer.save_by_language(tags_df, dataset_name="tags")
+            if force or not self.transformer.dataset_exists("tags"):
+                logger.info("Extracting sentence tags")
+                tags_df = self.extractor.extract_tags(languages)
+                if self.quality_filter:
+                    logger.info("Filtering tags to quality sentences")
+                    tags_df = tags_df[
+                        tags_df['sentence_id'].isin(self.quality_filter.quality_sentence_ids)
+                    ]
+                self.transformer.save_by_language(tags_df, dataset_name="tags")
+            else:
+                logger.info("Skipping tags extraction (already present)")
+
+        # Extract and save contributor language competence (author reputation)
+        if self.config.get('extract_user_languages', True):
+            if force or not self.transformer.dataset_exists("user_languages"):
+                logger.info("Extracting contributor language skill levels")
+                user_lang_df = self.extractor.extract_user_languages(languages)
+                self.transformer.save_dataframe(user_lang_df, dataset_name="user_languages")
+            else:
+                logger.info("Skipping user-languages extraction (already present)")
 
         # Extract and save audio metadata if requested
         if self.config.extract_audio or self.config.download_audio:
-            logger.info("Extracting sentence audio metadata")
-            audio_df = self.extractor.extract_audio_metadata(
-                sentence_ids=sentence_ids,
-                download_audio=self.config.download_audio,
-                audio_dir=self.config.audio_dir,
-                reusable_only=self.config.audio_reusable_only,
-            )
-            self.transformer.save_dataframe(audio_df, dataset_name="sentence_audio")
+            if force or not self.transformer.dataset_exists("sentence_audio"):
+                logger.info("Extracting sentence audio metadata")
+                if sentences_df is None:
+                    try:
+                        sentences_df = self.transformer.load_parquet("sentences")
+                    except FileNotFoundError:
+                        sentences_df = None
+                sentence_ids = (
+                    set(sentences_df['sentence_id'].astype(int).tolist())
+                    if sentences_df is not None else None
+                )
+                audio_df = self.extractor.extract_audio_metadata(
+                    sentence_ids=sentence_ids,
+                    download_audio=self.config.download_audio,
+                    audio_dir=self.config.audio_dir,
+                    reusable_only=self.config.audio_reusable_only,
+                )
+                self.transformer.save_dataframe(audio_df, dataset_name="sentence_audio")
+            else:
+                logger.info("Skipping audio extraction (already present)")
         
         logger.info("Extraction complete")
     
@@ -225,10 +259,22 @@ class ETLPipeline:
         except FileNotFoundError:
             logger.info("No sentence grammar annotations to load")
         
+        # Load contributor language competence if available
+        try:
+            user_lang_df = self.transformer.load_parquet("user_languages")
+            self.loader.load_user_languages(user_lang_df)
+        except FileNotFoundError:
+            logger.info("No user language data to load")
+
+        # Recompute denormalized ranking columns (quality_score, counts,
+        # translation_language) now that all datasets are loaded.
+        logger.info("Refreshing derived ranking columns")
+        self.loader.refresh_derived_columns()
+
         # Optimize database
         logger.info("Optimizing database")
         self.loader.vacuum()
-        
+
         logger.info("Data load complete")
     
     def run(self, languages: Optional[List[str]] = None) -> None:

@@ -5,6 +5,53 @@ All notable changes to TatoeForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Parallel (multiprocessing, spawn) sentence tokenization for large loads, with
+  single-process fallback; `--num-processes` / `num_processes` control it.
+- Step-skipping in `extract`/`run`: datasets already saved to Parquet are skipped
+  unless `--force` is given (resume a crashed run without re-downloading).
+- `tatoeforge retokenize` (re-segment stored sentences in place) and
+  `tatoeforge refresh` (recompute quality scores / counts) commands.
+- `/api/health` reports quality-score coverage; the web UI shows the English
+  translation on each card and a minimum-quality dial.
+- Denormalized ranking columns on `sentences` (`char_length`, `token_count`,
+  `translation_count`, `audio_count`, `author_skill_level`, `quality_score`) with
+  supporting indexes for performant quality-ranked retrieval.
+- `user_languages` table and extractor/loader support for contributor language
+  skill levels (Tatoeba `user_languages` export).
+- Contributor-reputation term in the quality score: native (skill 5) and advanced
+  (skill 4) authors rank higher.
+- `refresh_derived_columns()` finalize step on both loaders (wired into ETL load).
+- Token character offsets (`char_start`/`char_end`) on `sentence_tokens` for
+  in-place cloze blanking.
+- `links.translation_language` (denormalized) with a
+  `(sentence_id, translation_language)` index for fast "has translation in X".
+- New retrieval options on `get_sentences_by_vocabulary`: `min_quality`,
+  `min_tokens`, `max_tokens`, `require_audio`, `require_translation`, `order_by`.
+- Pluggable per-language word segmentation (`tatoeforge/utils/segmenters.py`):
+  Chinese via HanLP/jieba, Japanese via SudachiPy/Janome, Vietnamese via
+  underthesea, with graceful whitespace fallback. Optional deps exposed as
+  `[zh]`/`[ja]`/`[vi]`/`[segmentation]` extras and `requirements-segmentation.txt`.
+- `tokenize_text(text, language)` and `normalize_query_tokens(words, language)` are
+  language-aware; token generation and query normalization now pass the sentence
+  language so vocabulary lookup works for Chinese/Japanese/Vietnamese.
+- `config.aiko.json` targeting eng, cmn, jpn, spa, vie on PostgreSQL.
+- `POSTGRES_URL` / `.env` database configuration (`--database-url`, `--env-file`,
+  `PostgresLoader.from_url`).
+- `.gitattributes` to normalize line endings (LF) across platforms.
+
+### Fixed
+- `user_languages` load no longer crashes on rows with a null username/language
+  (they are dropped; the columns are now nullable).
+- Extractor uses the current `tatoebatools` per-language API (`sentences_detailed`,
+  `links`, `tags`, `user_languages`) and now captures `username`/dates.
+
+### Changed
+- `get_sentences_by_vocabulary` now resolves candidates via a covering token-index
+  subquery and returns results ranked by `quality_score` (was ordered by id).
+
 ## [0.1.0] - 2025-10-10
 
 ### Added
