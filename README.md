@@ -36,8 +36,7 @@ pip install -e .
 - tatoebatools
 - pandas
 - pyarrow
-- psycopg2-binary (for PostgreSQL support)
-- tqdm
+- sqlalchemy and psycopg2-binary (for PostgreSQL support)
 
 ## Quick Start
 
@@ -191,6 +190,8 @@ tatoeforge load --languages eng,fra
 --data-dir DIR            Directory for downloaded data
 --database-type TYPE      Database type (sqlite or postgres)
 --database-path PATH      SQLite database path
+--database-url URL        PostgreSQL URL (implies --database-type postgres)
+--env-file PATH           Path to .env file providing POSTGRES_URL
 --num-processes N         Number of processes
 --quality-filter PATH     Path to quality IDs file
 --extract-links           Extract translation links
@@ -200,6 +201,7 @@ tatoeforge load --languages eng,fra
 --audio-dir DIR           Directory for downloaded audio files
 --audio-reusable-only     Download only rows with reusable license metadata
 --include-unlicensed-audio Allow empty-license audio downloads
+--force                   Re-run steps even if their Parquet outputs exist
 --verbose                 Enable verbose logging
 ```
 

@@ -79,6 +79,13 @@ TatoeForge is an ETL (Extract, Transform, Load) pipeline for processing Tatoeba 
 **Purpose**: Load data into databases (SQLite or PostgreSQL).
 
 **Key Classes**:
+- `BaseLoader` (`loaders/base.py`): everything the backends share
+  - DataFrame preparation, tokenization and the `load_*` methods
+  - Retrieval queries (`get_sentences_by_vocabulary()`, translations, audio, grammar)
+  - The ordered SQL statements behind `refresh_derived_columns()`
+  - A backend supplies its connection handling, schema (DDL), bulk-load
+    strategy and SQL parameter placeholder
+
 - `SQLiteLoader`: SQLite database operations
   - `create_tables()`: Create schema with indexes
   - `load_sentences()`: Load sentence data
@@ -89,8 +96,8 @@ TatoeForge is an ETL (Extract, Transform, Load) pipeline for processing Tatoeba 
 
 - `PostgresLoader`: PostgreSQL database operations
   - Same interface as SQLiteLoader
-  - Uses psycopg2 and SQLAlchemy
-  - Supports connection pooling
+  - Bulk-loads with `COPY` via psycopg2, falling back to chunked `INSERT`
+    via SQLAlchemy
 
 **Features**:
 - Automatic schema creation
@@ -388,8 +395,11 @@ output/
 3. Register in `__init__.py`
 
 ### Adding New Loaders
-1. Create new class in `loaders/`
-2. Implement `load_sentences()`, `load_links()`, `load_tags()`
+1. Create new class in `loaders/` that subclasses `BaseLoader`
+2. Set `placeholder`, `_logger` and `_TRANSLATION_LANGUAGE_SQL`, and implement
+   the backend hooks (`create_tables()`, `reset_tables()`, `load_dataframe()`,
+   `refresh_derived_columns()`, `query()`, `_fetch_dicts()`,
+   `_delete_sentence_tokens()`)
 3. Register in `__init__.py`
 
 ### Custom Transformers
@@ -438,7 +448,6 @@ output/
 - `pyarrow`: Parquet file operations
 - `sqlalchemy`: Database abstraction
 - `psycopg2-binary`: PostgreSQL driver
-- `tqdm`: Progress bars
 
 ### Development Dependencies
 - `pytest`: Testing framework

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Internal cleanup with no behaviour change: the SQLite and PostgreSQL loaders
+  now share their common loading and retrieval code through
+  `tatoeforge.loaders.base.BaseLoader`; dead code and duplicated blocks removed.
+- `tqdm` is no longer listed in `requirements.txt` (it was never imported;
+  `tatoebatools` still installs it).
+
 ### Added
 - Parallel (multiprocessing, spawn) sentence tokenization for large loads, with
   single-process fallback; `--num-processes` / `num_processes` control it.
