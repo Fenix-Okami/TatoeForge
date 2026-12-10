@@ -1,15 +1,14 @@
 """Tatoeba audio metadata parsing and optional download helpers."""
 
 import csv
-from datetime import datetime, timezone
 import io
-from pathlib import Path
 import tarfile
-from typing import Callable, Iterable, Optional, Set
 import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Iterable, Optional, Set
 
 import pandas as pd
-
 
 AUDIO_EXPORT_FILENAME = "sentences_with_audio.tar.bz2"
 AUDIO_EXPORT_URL = f"https://downloads.tatoeba.org/exports/{AUDIO_EXPORT_FILENAME}"

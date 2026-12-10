@@ -1,9 +1,9 @@
 """Extractor for Tatoeba data using tatoebatools."""
 
 import logging
-from pathlib import Path
-from typing import Iterable, Optional, List
 import urllib.request
+from pathlib import Path
+from typing import Iterable, List, Optional
 
 import pandas as pd
 

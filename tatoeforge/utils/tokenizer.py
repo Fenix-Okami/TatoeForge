@@ -7,13 +7,12 @@ at the word level. Character offsets index the original text so cloze generation
 can blank the exact surface span.
 """
 
-from dataclasses import dataclass
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Iterable, List, Optional, Sequence, Union
 
 from tatoeforge.utils.segmenters import segment
-
 
 # One or more Unicode "word" characters (letters/digits/marks), used to drop
 # punctuation-only segments returned by word segmenters.

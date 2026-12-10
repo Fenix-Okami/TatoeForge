@@ -1,12 +1,12 @@
 """Main ETL pipeline orchestrator."""
 
 import logging
-from typing import Optional, List
+from typing import List, Optional
 
 from tatoeforge.extractors.tatoeba_extractor import TatoebaExtractor
-from tatoeforge.transformers.parquet_transformer import ParquetTransformer
-from tatoeforge.loaders.sqlite_loader import SQLiteLoader
 from tatoeforge.loaders.postgres_loader import PostgresLoader
+from tatoeforge.loaders.sqlite_loader import SQLiteLoader
+from tatoeforge.transformers.parquet_transformer import ParquetTransformer
 from tatoeforge.utils.config import Config
 from tatoeforge.utils.quality_filter import QualityFilter
 
@@ -18,19 +18,19 @@ class ETLPipeline:
 
     def __init__(self, config: Optional[Config] = None):
         """Initialize ETL pipeline.
-        
+
         Args:
             config: Configuration object (if None, uses defaults)
         """
         self.config = config or Config()
-        
+
         # Initialize components
         self.extractor = TatoebaExtractor(data_dir=self.config.data_dir)
         self.transformer = ParquetTransformer(
             output_dir=self.config.output_dir,
             num_processes=self.config.num_processes
         )
-        
+
         # Quality filter (optional)
         self.quality_filter: Optional[QualityFilter] = None
         if self.config.use_quality_filter:
@@ -39,19 +39,19 @@ class ETLPipeline:
                 self.quality_filter = QualityFilter.from_file(quality_file)
             else:
                 logger.warning("Quality filter enabled but no file specified")
-        
+
         # Database loader
         self.loader = self._initialize_loader()
-        
+
     def _initialize_loader(self):
         """Initialize database loader based on configuration.
-        
+
         Returns:
             Database loader (SQLite or PostgreSQL)
         """
         db_type = self.config.database_type.lower()
         db_config = self.config.database_config
-        
+
         if db_type == 'postgres' or db_type == 'postgresql':
             from tatoeforge.utils.env import resolve_database_url
 
@@ -80,16 +80,16 @@ class ETLPipeline:
                 database_path=db_path,
                 num_processes=self.config.num_processes
             )
-    
+
     def extract(self, languages: Optional[List[str]] = None) -> None:
         """Extract data from Tatoeba.
-        
+
         Args:
             languages: List of language codes to extract (None = config languages or all)
         """
         if languages is None:
             languages = self.config.languages
-            
+
         force = self.config.force
         logger.info(
             f"Starting extraction for languages: {languages or 'all'}"
@@ -107,7 +107,7 @@ class ETLPipeline:
             self.transformer.save_by_language(sentences_df, dataset_name="sentences")
         else:
             logger.info("Skipping sentences extraction (already present; use --force to redo)")
-        
+
         # Extract and save links if requested
         if self.config.get('extract_links', False):
             if force or not self.transformer.dataset_exists("links"):
@@ -122,7 +122,7 @@ class ETLPipeline:
                 self.transformer.save_by_language(links_df, dataset_name="links")
             else:
                 logger.info("Skipping links extraction (already present)")
-        
+
         # Extract and save tags if requested
         if self.config.get('extract_tags', False):
             if force or not self.transformer.dataset_exists("tags"):
@@ -168,29 +168,29 @@ class ETLPipeline:
                 self.transformer.save_dataframe(audio_df, dataset_name="sentence_audio")
             else:
                 logger.info("Skipping audio extraction (already present)")
-        
+
         logger.info("Extraction complete")
-    
+
     def transform(self) -> None:
         """Transform data (already done during extraction with Parquet save)."""
         logger.info("Transform step - data already transformed during extraction")
-    
+
     def load(self, languages: Optional[List[str]] = None) -> None:
         """Load data into database.
-        
+
         Args:
             languages: List of language codes to load (None = load all available)
         """
         logger.info("Starting data load into database")
-        
+
         # Get available languages if not specified
         if languages is None:
             languages = self.config.languages
             if not languages:
                 languages = self.transformer.get_languages("sentences")
-        
+
         logger.info(f"Loading data for languages: {languages or 'all'}")
-        
+
         # Load sentences
         sentences_df = None
         if languages:
@@ -201,7 +201,7 @@ class ETLPipeline:
                     sentences_dfs.append(df)
                 except FileNotFoundError:
                     logger.warning(f"No data found for language '{lang}'")
-            
+
             if sentences_dfs:
                 import pandas as pd
                 sentences_df = pd.concat(sentences_dfs, ignore_index=True)
@@ -215,7 +215,7 @@ class ETLPipeline:
             return
 
         loaded_sentence_ids = set(sentences_df['sentence_id'].astype(int).tolist())
-        
+
         # Load links if available
         try:
             links_df = self.transformer.load_parquet("links")
@@ -226,7 +226,7 @@ class ETLPipeline:
             self.loader.load_links(links_df)
         except FileNotFoundError:
             logger.info("No links data to load")
-        
+
         # Load tags if available
         try:
             tags_df = self.transformer.load_parquet("tags")
@@ -258,7 +258,7 @@ class ETLPipeline:
             self.loader.load_sentence_grammar_patterns(sentence_grammar_df)
         except FileNotFoundError:
             logger.info("No sentence grammar annotations to load")
-        
+
         # Load contributor language competence if available
         try:
             user_lang_df = self.transformer.load_parquet("user_languages")
@@ -276,31 +276,31 @@ class ETLPipeline:
         self.loader.vacuum()
 
         logger.info("Data load complete")
-    
+
     def run(self, languages: Optional[List[str]] = None) -> None:
         """Run full ETL pipeline.
-        
+
         Args:
             languages: List of language codes to process (None = config languages or all)
         """
         logger.info("=" * 60)
         logger.info("Starting TatoeForge ETL Pipeline")
         logger.info("=" * 60)
-        
+
         try:
             # Extract
             self.extract(languages)
-            
+
             # Transform (implicit in extract step)
             self.transform()
-            
+
             # Load
             self.load(languages)
-            
+
             logger.info("=" * 60)
             logger.info("ETL Pipeline completed successfully")
             logger.info("=" * 60)
-            
+
         except Exception as e:
             logger.error(f"ETL Pipeline failed: {e}", exc_info=True)
             raise

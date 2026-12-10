@@ -464,6 +464,7 @@ class SQLiteLoader:
 
     def _load_tokens_parallel(self, rows, nproc: int, batch_size: int = 100000) -> None:
         import multiprocessing as mp
+
         from tatoeforge.utils.tokenize_worker import tokenize_rows, worker_init
 
         n = len(rows)

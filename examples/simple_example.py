@@ -7,13 +7,13 @@ from pathlib import Path
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from tatoeforge.utils.config import Config
 from tatoeforge import ETLPipeline
+from tatoeforge.utils.config import Config
 
 
 def main():
     """Run a simple ETL example."""
-    
+
     # Create configuration
     config = Config({
         'languages': ['eng'],  # Just English for this example
@@ -25,33 +25,33 @@ def main():
             'path': 'example.db'
         }
     })
-    
+
     print("TatoeForge Simple Example")
     print("=" * 50)
     print(f"Languages: {config.languages}")
     print(f"Output directory: {config.output_dir}")
     print(f"Database: {config.database_config.get('path')}")
     print("=" * 50)
-    
+
     # Initialize pipeline
     print("\nInitializing pipeline...")
     pipeline = ETLPipeline(config)
-    
+
     # Run the pipeline
     print("\nRunning ETL pipeline...")
     print("This will download data from Tatoeba, so it may take a while...")
-    
+
     try:
         pipeline.run(languages=['eng'])
         print("\n✓ Pipeline completed successfully!")
         print(f"\nData has been saved to:")
         print(f"  - Parquet files: {config.output_dir}/sentences/")
         print(f"  - Database: {config.database_config.get('path')}")
-        
+
     except Exception as e:
         print(f"\n✗ Pipeline failed: {e}")
         return 1
-    
+
     return 0
 
 
