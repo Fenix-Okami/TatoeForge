@@ -67,10 +67,20 @@ class ParquetTransformer:
         output_path = self.output_dir / dataset_name
         output_path.mkdir(parents=True, exist_ok=True)
 
+        file_path = output_path / "data.parquet"
+        self._write_parquet(df, file_path)
+
+        logger.info(f"Saved {len(df)} records for dataset '{dataset_name}' to {file_path}")
+
+    @staticmethod
+    def _write_parquet(df: pd.DataFrame, file_path: Path) -> None:
+        """Write a DataFrame to a single Parquet file, sorted by sentence_id if present.
+
+        Snappy compression is a good balance of speed and size.
+        """
         if 'sentence_id' in df.columns:
             df = df.sort_values('sentence_id')
 
-        file_path = output_path / "data.parquet"
         table = pa.Table.from_pandas(df, preserve_index=False)
         pq.write_table(
             table,
@@ -79,8 +89,6 @@ class ParquetTransformer:
             use_dictionary=True,
             write_statistics=True
         )
-
-        logger.info(f"Saved {len(df)} records for dataset '{dataset_name}' to {file_path}")
 
     def _save_language_partition(self, language: str, df: pd.DataFrame, output_path: Path) -> None:
         """Save data for a single language to Parquet file.
@@ -91,26 +99,9 @@ class ParquetTransformer:
             output_path: Base output path
         """
         try:
-            lang_df = df[df['language'] == language].copy()
-
-            # Sort by sentence_id for better indexing
-            if 'sentence_id' in lang_df.columns:
-                lang_df = lang_df.sort_values('sentence_id')
-
-            # Save to Parquet with appropriate compression
+            lang_df = df[df['language'] == language]
             file_path = output_path / f"{language}.parquet"
-
-            # Create PyArrow table with index
-            table = pa.Table.from_pandas(lang_df, preserve_index=False)
-
-            # Write with Snappy compression for good balance of speed and size
-            pq.write_table(
-                table,
-                file_path,
-                compression='snappy',
-                use_dictionary=True,
-                write_statistics=True
-            )
+            self._write_parquet(lang_df, file_path)
 
             logger.info(f"Saved {len(lang_df)} records for language '{language}' to {file_path}")
 
@@ -179,25 +170,22 @@ class ParquetTransformer:
 
             logger.info(f"Loading data for language '{language}' from {file_path}")
             return pd.read_parquet(file_path)
-        else:
-            # Load all Parquet files in directory
-            logger.info(f"Loading all data from {dataset_path}")
-            parquet_files = list(dataset_path.glob("*.parquet"))
 
-            if not parquet_files:
-                # Try loading partitioned dataset
-                try:
-                    dataset = pq.ParquetDataset(str(dataset_path))
-                    return dataset.read().to_pandas()
-                except Exception as e:
-                    logger.error(f"No Parquet files found in {dataset_path}")
-                    raise FileNotFoundError(f"No Parquet files found in {dataset_path}")
+        # Load all Parquet files in directory
+        logger.info(f"Loading all data from {dataset_path}")
+        parquet_files = list(dataset_path.glob("*.parquet"))
 
-            dfs = []
-            for file_path in parquet_files:
-                dfs.append(pd.read_parquet(file_path))
+        if not parquet_files:
+            # Try loading partitioned dataset
+            try:
+                dataset = pq.ParquetDataset(str(dataset_path))
+                return dataset.read().to_pandas()
+            except Exception:
+                logger.error(f"No Parquet files found in {dataset_path}")
+                raise FileNotFoundError(f"No Parquet files found in {dataset_path}")
 
-            return pd.concat(dfs, ignore_index=True)
+        dfs = [pd.read_parquet(file_path) for file_path in parquet_files]
+        return pd.concat(dfs, ignore_index=True)
 
     def dataset_exists(self, dataset_name: str) -> bool:
         """Return True if a dataset already has Parquet output on disk."""

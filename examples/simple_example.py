@@ -44,7 +44,7 @@ def main():
     try:
         pipeline.run(languages=['eng'])
         print("\n✓ Pipeline completed successfully!")
-        print(f"\nData has been saved to:")
+        print("\nData has been saved to:")
         print(f"  - Parquet files: {config.output_dir}/sentences/")
         print(f"  - Database: {config.database_config.get('path')}")
 

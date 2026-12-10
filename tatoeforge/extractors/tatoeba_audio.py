@@ -31,7 +31,7 @@ def is_reusable_audio_license(license_value: object) -> bool:
     """Return whether the Tatoeba license field permits reuse outside Tatoeba."""
     if pd.isna(license_value):
         return False
-    value = "" if license_value is None else str(license_value).strip()
+    value = str(license_value).strip()
     return bool(value and value != r"\N")
 
 
@@ -58,7 +58,7 @@ def parse_audio_export(
         reader = csv.reader(text_stream, delimiter="\t")
 
         for row in reader:
-            if not row or len(row) < 2:
+            if len(row) < 2:
                 continue
 
             try:
@@ -69,7 +69,7 @@ def parse_audio_export(
             if allowed_ids is not None and sentence_id not in allowed_ids:
                 continue
 
-            audio_id = str(row[1]).strip()
+            audio_id = row[1].strip()
             username = row[2].strip() if len(row) > 2 else ""
             license_value = row[3].strip() if len(row) > 3 else ""
             attribution_url = row[4].strip() if len(row) > 4 else ""

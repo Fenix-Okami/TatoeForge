@@ -3,8 +3,6 @@
 import argparse
 import logging
 import sys
-from pathlib import Path
-from typing import Optional
 
 from tatoeforge.etl import ETLPipeline
 from tatoeforge.utils.config import Config

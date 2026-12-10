@@ -51,6 +51,16 @@ def build_loader(config: Config):
     return SQLiteLoader(database_path=config.database_config.get("path", "tatoeba.db"))
 
 
+def _count_sentences(languages) -> int:
+    """Total sentence count across ``loader.list_languages()`` rows."""
+    return sum(int(row.get("sentence_count", 0)) for row in languages)
+
+
+def _first(params, name, default=None):
+    """First value of a ``parse_qs`` query parameter, or ``default`` if absent."""
+    return params.get(name, [default])[0]
+
+
 def make_handler(loader):
     class Handler(BaseHTTPRequestHandler):
         server_version = "TatoeForge/0.1"
@@ -103,7 +113,7 @@ def make_handler(loader):
         def _health(self):
             try:
                 langs = loader.list_languages()
-                total = sum(int(l.get("sentence_count", 0)) for l in langs)
+                total = _count_sentences(langs)
                 q = loader.query(
                     "SELECT MAX(quality_score) AS mx, "
                     "SUM(CASE WHEN quality_score > 0 THEN 1 ELSE 0 END) AS pos "
@@ -121,16 +131,15 @@ def make_handler(loader):
                 return {"ok": False, "error": str(exc)}
 
         def _languages(self):
-            rows = loader.list_languages()
-            return {"languages": rows}
+            return {"languages": loader.list_languages()}
 
         def _sentences(self, params):
-            language = (params.get("lang") or [""])[0]
+            language = _first(params, "lang")
             if not language:
                 return {"error": "missing 'lang'"}
-            limit = min(int((params.get("limit") or ["24"])[0]), 100)
-            audio_only = (params.get("audio") or ["0"])[0] in ("1", "true", "yes")
-            min_quality = params.get("min_quality", [None])[0]
+            limit = min(int(_first(params, "limit", "24")), 100)
+            audio_only = _first(params, "audio", "0") in ("1", "true", "yes")
+            min_quality = _first(params, "min_quality")
             rows = loader.get_random_sentences(
                 language,
                 limit=limit,
@@ -144,7 +153,7 @@ def make_handler(loader):
                 trans = {}
             for r in rows:
                 r["has_audio"] = bool(r.get("audio_count"))
-                tl = trans.get(int(r["sentence_id"]), []) if trans else []
+                tl = trans.get(int(r["sentence_id"]), [])
                 r["translation_en"] = tl[0]["text"] if tl else None
             return {"language": language, "sentences": rows}
 
@@ -194,7 +203,7 @@ def main():
     # One-time connectivity/data check so problems are obvious at startup.
     try:
         langs = loader.list_languages()
-        total = sum(int(l.get("sentence_count", 0)) for l in langs)
+        total = _count_sentences(langs)
         if total == 0:
             print("  [warning] Connected, but no sentences were found.", flush=True)
             print("            Load data first, e.g.  tatoeforge run --config config.aiko.json")

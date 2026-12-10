@@ -25,7 +25,7 @@ class Config:
         Returns:
             Config object
         """
-        with open(filepath, 'r', encoding='utf-8') as f:
+        with open(filepath, encoding='utf-8') as f:
             config_dict = json.load(f)
         return cls(config_dict)
 
@@ -39,18 +39,16 @@ class Config:
         Returns:
             Configuration value
         """
-        keys = key.split('.')
         value = self._config
 
-        for k in keys:
-            if isinstance(value, dict):
-                value = value.get(k)
-                if value is None:
-                    return default
-            else:
+        for k in key.split('.'):
+            if not isinstance(value, dict):
+                return default
+            value = value.get(k)
+            if value is None:
                 return default
 
-        return value if value is not None else default
+        return value
 
     def set(self, key: str, value: Any) -> None:
         """Set configuration value.

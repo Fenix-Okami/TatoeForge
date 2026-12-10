@@ -31,10 +31,10 @@ class QualityFilter:
         """
         quality_ids = set()
         try:
-            with open(filepath, 'r', encoding='utf-8') as f:
+            with open(filepath, encoding='utf-8') as f:
                 for line in f:
                     line = line.strip()
-                    if line and line.isdigit():
+                    if line.isdigit():
                         quality_ids.add(int(line))
             logger.info(f"Loaded {len(quality_ids)} quality sentence IDs from {filepath}")
         except FileNotFoundError:

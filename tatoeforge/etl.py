@@ -3,11 +3,14 @@
 import logging
 from typing import List, Optional
 
+import pandas as pd
+
 from tatoeforge.extractors.tatoeba_extractor import TatoebaExtractor
 from tatoeforge.loaders.postgres_loader import PostgresLoader
 from tatoeforge.loaders.sqlite_loader import SQLiteLoader
 from tatoeforge.transformers.parquet_transformer import ParquetTransformer
 from tatoeforge.utils.config import Config
+from tatoeforge.utils.env import resolve_database_url
 from tatoeforge.utils.quality_filter import QualityFilter
 
 logger = logging.getLogger(__name__)
@@ -52,9 +55,7 @@ class ETLPipeline:
         db_type = self.config.database_type.lower()
         db_config = self.config.database_config
 
-        if db_type == 'postgres' or db_type == 'postgresql':
-            from tatoeforge.utils.env import resolve_database_url
-
+        if db_type in ('postgres', 'postgresql'):
             db_url = resolve_database_url(
                 explicit=self.config.database_url,
                 env_file=self.config.env_file,
@@ -203,7 +204,6 @@ class ETLPipeline:
                     logger.warning(f"No data found for language '{lang}'")
 
             if sentences_dfs:
-                import pandas as pd
                 sentences_df = pd.concat(sentences_dfs, ignore_index=True)
                 self.loader.load_sentences(sentences_df)
         else:
