@@ -112,7 +112,7 @@ def _try_jieba() -> Optional[Segmenter]:
         return None
 
     def seg(text: str) -> List[Segment]:
-        return [(w, s, e) for (w, s, e) in jieba.tokenize(text)]
+        return list(jieba.tokenize(text))
 
     logger.info("Chinese segmentation: using jieba")
     return seg
