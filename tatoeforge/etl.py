@@ -216,55 +216,34 @@ class ETLPipeline:
 
         loaded_sentence_ids = set(sentences_df['sentence_id'].astype(int).tolist())
 
-        # Load links if available
-        try:
-            links_df = self.transformer.load_parquet("links")
-            links_df = links_df[
-                links_df['sentence_id'].astype(int).isin(loaded_sentence_ids) &
-                links_df['translation_id'].astype(int).isin(loaded_sentence_ids)
-            ]
-            self.loader.load_links(links_df)
-        except FileNotFoundError:
-            logger.info("No links data to load")
-
-        # Load tags if available
-        try:
-            tags_df = self.transformer.load_parquet("tags")
-            tags_df = tags_df[tags_df['sentence_id'].astype(int).isin(loaded_sentence_ids)]
-            self.loader.load_tags(tags_df)
-        except FileNotFoundError:
-            logger.info("No tags data to load")
-
-        # Load audio metadata if available
-        try:
-            audio_df = self.transformer.load_parquet("sentence_audio")
-            audio_df = audio_df[audio_df['sentence_id'].astype(int).isin(loaded_sentence_ids)]
-            self.loader.load_sentence_audio(audio_df)
-        except FileNotFoundError:
-            logger.info("No audio metadata to load")
-
-        # Load optional grammar annotations if available
-        try:
-            grammar_patterns_df = self.transformer.load_parquet("grammar_patterns")
-            self.loader.load_grammar_patterns(grammar_patterns_df)
-        except FileNotFoundError:
-            logger.info("No grammar pattern data to load")
-
-        try:
-            sentence_grammar_df = self.transformer.load_parquet("sentence_grammar_patterns")
-            sentence_grammar_df = sentence_grammar_df[
-                sentence_grammar_df['sentence_id'].astype(int).isin(loaded_sentence_ids)
-            ]
-            self.loader.load_sentence_grammar_patterns(sentence_grammar_df)
-        except FileNotFoundError:
-            logger.info("No sentence grammar annotations to load")
-
-        # Load contributor language competence if available
-        try:
-            user_lang_df = self.transformer.load_parquet("user_languages")
-            self.loader.load_user_languages(user_lang_df)
-        except FileNotFoundError:
-            logger.info("No user language data to load")
+        # Load the optional datasets that are present. Each entry is
+        # (dataset, loader method, columns that must reference a loaded
+        # sentence, message logged when the dataset is absent).
+        optional_datasets = [
+            ("links", "load_links",
+             ("sentence_id", "translation_id"), "No links data to load"),
+            ("tags", "load_tags",
+             ("sentence_id",), "No tags data to load"),
+            ("sentence_audio", "load_sentence_audio",
+             ("sentence_id",), "No audio metadata to load"),
+            ("grammar_patterns", "load_grammar_patterns",
+             (), "No grammar pattern data to load"),
+            ("sentence_grammar_patterns", "load_sentence_grammar_patterns",
+             ("sentence_id",), "No sentence grammar annotations to load"),
+            ("user_languages", "load_user_languages",
+             (), "No user language data to load"),
+        ]
+        for dataset, load_method, id_columns, missing_message in optional_datasets:
+            try:
+                df = self.transformer.load_parquet(dataset)
+                if id_columns:
+                    keep = df[id_columns[0]].astype(int).isin(loaded_sentence_ids)
+                    for column in id_columns[1:]:
+                        keep &= df[column].astype(int).isin(loaded_sentence_ids)
+                    df = df[keep]
+                getattr(self.loader, load_method)(df)
+            except FileNotFoundError:
+                logger.info(missing_message)
 
         # Recompute denormalized ranking columns (quality_score, counts,
         # translation_language) now that all datasets are loaded.
